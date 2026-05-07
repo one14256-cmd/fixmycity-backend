@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  citizen
+  admin
+  super_admin
+}
+
+enum IssueStatus {
+  pending
+  in_progress
+  fixed
+}
+
+model User {
+  id               Int            @id @default(autoincrement())
+  name             String         @db.VarChar(100)
+  email            String         @unique @db.VarChar(100)
+  passwordHash     String         @map("password_hash") @db.Text
+  role             UserRole       @default(citizen)
+  isVerified       Boolean        @default(false) @map("is_verified")
+  verificationCode String?        @map("verification_code") @db.VarChar(6)
+  resetToken       String?        @map("reset_token") @db.Text
+  resetExpires     DateTime?      @map("reset_expires")
+  profileInfo      String?        @map("profile_info") @db.Text
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  issues           Issue[]        @relation("IssueReporter")
+  assignedIssues   Issue[]        @relation("IssueAssignee")
+  statusChanges    StatusHistory[]
+  notifications    Notification[]
+
+  @@map("users")
+}
+
+model Category {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique @db.VarChar(50)
+  issues Issue[]
+
+  @@map("categories")
+}
+
+model Issue {
+  id                      Int           @id @default(autoincrement())
+  userId                  Int           @map("user_id")
+  categoryId              Int?          @map("category_id")
+  title                   String        @db.VarChar(200)
+  description             String?       @db.Text
+  locationName            String?       @map("location_name") @db.VarChar(255)
+  latitude                Decimal?      @db.Decimal(10, 8)
+  longitude               Decimal?      @db.Decimal(11, 8)
+  mediaUrls               Json?         @map("media_urls")
+  status                  IssueStatus   @default(pending)
+  assignedTo              Int?          @map("assigned_to")
+  adminNote               String?       @map("admin_note") @db.Text
+  publicResolutionComment String?       @map("public_resolution_comment") @db.Text
+  createdAt               DateTime      @default(now()) @map("created_at")
+  updatedAt               DateTime?     @updatedAt @map("updated_at")
+
+  reporter                User          @relation("IssueReporter", fields: [userId], references: [id], onDelete: Cascade)
+  category                Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  assignee                User?         @relation("IssueAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  history                 StatusHistory[]
+  notifications           Notification[]
+
+  @@index([userId])
+  @@index([categoryId])
+  @@index([status])
+  @@map("issues")
+}
+
+model StatusHistory {
+  id        Int      @id @default(autoincrement())
+  issueId   Int      @map("issue_id")
+  oldStatus String?  @map("old_status") @db.VarChar(20)
+  newStatus String   @map("new_status") @db.VarChar(20)
+  changedBy Int?     @map("changed_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  changer   User?    @relation(fields: [changedBy], references: [id], onDelete: SetNull)
+
+  @@index([issueId])
+  @@map("status_history")
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  issueId   Int?     @map("issue_id")
+  title     String?  @db.VarChar(255)
+  message   String?  @db.Text
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  issue     Issue?   @relation(fields: [issueId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("notifications")
+}
+
